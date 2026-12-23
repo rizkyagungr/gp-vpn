@@ -13,7 +13,9 @@ gp_vpn.sh status   # connected | disconnected
 
 Built on [`openconnect`](https://www.infradead.org/openconnect/), so it needs no GlobalProtect
 app and no clicking. Your password and authenticator secret stay in the macOS Keychain. They are
-never written to a file, a shell history or a process list.
+kept out of shell history. When saving them, the current implementation passes them as arguments
+to the macOS `security` command; other local processes may be able to see them briefly. A QR
+screenshot is also a secret-bearing file until you delete it and any copies.
 
 > Works for gateways that ask for **username + password + a TOTP code** (Google Authenticator
 > style). SSO/SAML-only gateways are not supported.
@@ -42,7 +44,11 @@ brew install openconnect
 ./gp_vpn.sh install-helper
 ```
 
-Then connect:
+Then connect. While it connects, the terminal shows the gateway check, any recognizable
+authentication or tunnel stage, and elapsed time. The spinner indicates activity, not a percentage:
+the gateway does not provide measurable overall progress. In scripts or redirected output, progress
+is printed as plain lines. Raw connection messages are filtered in memory into fixed labels and are not printed or saved to the progress file.
+
 
 ```bash
 ./gp_vpn.sh on
@@ -59,15 +65,30 @@ After that, `vpn on` and `vpn off` work from any folder.
 
 ### Where do I get the authenticator secret?
 
-When you enrol Google Authenticator for the VPN, the site shows a QR code. Take a screenshot of it
-and use `import-qr`. The image is decoded **on your Mac** with Apple's Vision framework, so it is
-never uploaded. It also accepts a Google Authenticator *Export accounts* QR; if that contains several
-accounts, pass a name to pick one: `./gp_vpn.sh import-qr qr.png Work`. Delete the image afterwards.
+When you enrol your VPN authenticator, your provider may show a QR code. Save a screenshot on your
+Mac. If your account is already enrolled and you cannot display the QR again, ask your VPN
+administrator about re-enrolment. Alternatively, if your organization permits it, use Google
+Authenticator's **Transfer / Export accounts** option on your phone, select the VPN account, and
+transfer an image of its export QR to your Mac using an approved secure method. If the export uses
+multiple QR codes, choose the image containing your VPN account.
+
+Run `./gp_vpn.sh import-qr ~/Downloads/vpn-qr.png`, using the actual image path. For an export
+containing multiple accounts, add a name or issuer filter, such as `./gp_vpn.sh import-qr
+~/Downloads/vpn-qr.png Work`. The image is decoded locally with Apple's Vision framework. The QR
+contains the reusable secret: keep it private and delete the image and any synced copies according
+to your organization's policy after importing. Never paste the QR, secret, or a live code into chat
+or a public repository.
 
 If you only have the text secret, use `setup` instead. Whichever you use, run `./gp_vpn.sh code`
 and check that the 6 digits match your phone.
 
 ## Commands
+
+Run `./gp_vpn.sh help` for a grouped guide to daily use, first-time setup,
+maintenance, and the GlobalProtect app fallback. Use `help setup`, `help qr`, or `help storage`
+for steps, QR sources, and data locations. Progress is shown on stderr;
+prompts remain still so you can enter information safely. `code` intentionally
+prints the current code for comparison, so keep its output private.
 
 | Command | What it does |
 |---|---|
@@ -108,8 +129,8 @@ Design choices worth knowing:
   root-owned program, which accepts only `up <user> <host>`, `down` and `status`, and rejects
   anything else (tested, see below). That is why `on` never asks for your Mac password.
 - **The code is generated locally.** RFC 6238 (SHA-1, 30 s, 6 digits) with the Python 3 that ships
-  with macOS, so no `oathtool`. The secret travels through the environment, not as an argument, so
-  it never shows up in `ps`.
+  with macOS, so no `oathtool`. During code generation the secret is passed through the environment, not an argument. Saving it
+  with `security` does pass it as an argument briefly, as described above.
 
 ## Security
 
@@ -125,7 +146,8 @@ Design choices worth knowing:
 This repository contains no credentials, hosts or accounts. Nothing is sent anywhere except to
 your own VPN gateway.
 
-**Trade-off you accept.** The sudoers rule lets your user start the helper without a password, and
+**Trade-off you accept.** Storing both the password and authenticator secret on the same Mac
+weakens factor separation if the Mac is compromised. The sudoers rule lets your user start the helper without a password, and
 the helper runs Homebrew's `openconnect`, which your user can modify. Malware already running as you
 could abuse this to run code as root. That is acceptable on a personal laptop; do not use it on a
 shared or locked-down machine. To remove it all:
@@ -145,6 +167,7 @@ Run the offline test suite (no VPN, Keychain, sudo or network needed):
 
 ```bash
 tests/run.sh
+tests/progress.sh
 ```
 
 It runs on every push in GitHub Actions on macOS (see the badge above), and checks:

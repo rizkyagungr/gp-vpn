@@ -13,6 +13,8 @@ jobs:
       - name: Lint
         run: |
           brew list shellcheck >/dev/null 2>&1 || brew install shellcheck
-          shellcheck -S warning gp_vpn.sh gp-vpn-helper.sh tests/run.sh
+          shellcheck -S warning gp_vpn.sh gp-vpn-helper.sh tests/run.sh tests/progress.sh
       - name: Offline tests
-        run: /bin/bash tests/run.sh
+        run: |
+          /bin/bash tests/run.sh
+          /bin/bash tests/progress.sh
